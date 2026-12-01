@@ -13,6 +13,18 @@ This repository holds the rule pack of the Solution Deployment Assistant (SDA), 
 | `tools/render-pack.py` | Writes `RULES.md` | Only when the format changes |
 | `.github/workflows/validate.yml` | Runs both on every push and pull request | Rarely |
 
+## What the tool reads from this file today
+
+The tool (engine 0.2.0) uses, per rule: `enabled`, `severity`, `title`, `docsUrl`, and all of `fix` (`summary`, `category`, `where`, `decisionNeeded`, `options` with their actions, `checklist`). From `reader` it uses `notFoundErrorCodes`, `columnTypeMap`, `ignoredPrefixes`, `hiddenSolutions`, `holdingSolutionSuffix` and `runningOperationWindowHours`.
+
+It does not use yet: `detect`, `message`, `evidence`, `variants`, `description`, `stage` and `reader.layerComponentNames`. Detection and messages are still in the tool's code. So:
+
+- A new rule added here is valid but **not checked** until the tool can evaluate `detect`; the tool's run notes say "this version of the tool cannot check it yet". Say this when you add one.
+- A change to `detect`, `message` or `variants` of an existing rule has **no effect yet**. Make it anyway when it corrects the rule, and say that the tool's code needs the same change.
+- A change to severity, title, fix or `enabled` takes effect on every user's next run.
+
+The tool rejects the whole file (and keeps using its last good copy) when a rule has an unknown severity, category or action, an action outside Dev, or a `FixWithChoice`/`AutoFix` rule without an option that has an action.
+
 ## Every change, in this order
 
 1. Edit `sda-rules.json`.

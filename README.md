@@ -16,7 +16,7 @@ SDA reads `sda-rules.json` from this repository on every run. When it cannot be 
 | `tools/render-pack.py` | Writes `RULES.md` from the pack |
 | `.github/workflows/validate.yml` | Runs the validator on every push and pull request |
 
-The tool reads only `sda-rules.json`. The other files are for the people who edit it: `RULES.md` is a generated, readable copy of the same rules, and the schema and tools check the file before it is published.
+The tool reads only `sda-rules.json`. Today it takes from each rule the severity, title, docs link, fix and options, and whether it is enabled, plus the `reader` lists; detection and messages are still in the tool's code (see `CLAUDE.md`, "What the tool reads from this file today"). The other files are for the people who edit it: `RULES.md` is a generated, readable copy of the same rules, and the schema and tools check the file before it is published.
 
 The format is described in `3-Architecture\6-Rule Pack Format.md` of the SDA project.
 

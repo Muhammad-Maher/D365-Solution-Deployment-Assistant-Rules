@@ -1,0 +1,1 @@
+# D365-Solution-Deployment-Assistant-Rules

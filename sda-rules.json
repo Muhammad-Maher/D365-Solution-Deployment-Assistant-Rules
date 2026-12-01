@@ -3,9 +3,9 @@
   "schemaVersion": "1.0",
   "pack": {
     "name": "SDA rules",
-    "version": "2026.12.1",
-    "publishedUtc": "2026-12-01T00:00:00Z",
-    "minEngineVersion": "0.2.0",
+    "version": "2026.12.3",
+    "publishedUtc": "2026-12-01T22:00:00Z",
+    "minEngineVersion": "0.3.0",
     "description": "Issues that make a Dataverse solution import fail or misbehave, how to detect each one, and how to fix it."
   },
   "reader": {
@@ -161,7 +161,7 @@
       "evidence": [
         {
           "key": "requiredBy",
-          "text": "{dependent.typeName} {dependent.name}"
+          "text": "[{dependent.typeName} {dependent.name}]"
         },
         {
           "key": "sourceLayer",
@@ -233,16 +233,24 @@
       "detect": {
         "scope": "prerequisiteSolution",
         "when": {
-          "any": [
+          "all": [
             {
-              "fact": "target.installed.exists",
-              "op": "eq",
-              "value": false
+              "fact": "prerequisite.firstPartyPrefix",
+              "op": "notExists"
             },
             {
-              "fact": "target.installed.version",
-              "op": "versionLt",
-              "valueFact": "prerequisite.requiredVersion"
+              "any": [
+                {
+                  "fact": "target.installed.exists",
+                  "op": "eq",
+                  "value": false
+                },
+                {
+                  "fact": "target.installed.version",
+                  "op": "versionLt",
+                  "valueFact": "prerequisite.requiredVersion"
+                }
+              ]
             }
           ]
         }
@@ -275,6 +283,77 @@
           {
             "id": "install-prerequisite",
             "label": "Install or upgrade the prerequisite solution in the target before this one",
+            "where": "Target"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": "https://learn.microsoft.com/en-us/troubleshoot/power-platform/power-apps/solutions/missing-dependency-on-solution-import"
+    },
+    {
+      "id": "A07",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Required Microsoft app solution is missing or older in the target",
+      "description": "The solution depends on a Microsoft (first-party) app solution, recognised by a first-party prefix in its unique name (reader.ignoredPrefixes), that is missing in the target or installed there in an older version.",
+      "detect": {
+        "scope": "prerequisiteSolution",
+        "when": {
+          "all": [
+            {
+              "fact": "prerequisite.firstPartyPrefix",
+              "op": "exists"
+            },
+            {
+              "any": [
+                {
+                  "fact": "target.installed.exists",
+                  "op": "eq",
+                  "value": false
+                },
+                {
+                  "fact": "target.installed.version",
+                  "op": "versionLt",
+                  "valueFact": "prerequisite.requiredVersion"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "message": "Microsoft app solution '{prerequisite.solution}'[ version {prerequisite.requiredVersion} or higher] is required by {prerequisite.componentCount} component(s) but is {target.installed.state} in {target.name}.",
+      "evidence": [
+        {
+          "key": "requiredSolution",
+          "fact": "prerequisite.solution"
+        },
+        {
+          "key": "requiredVersion",
+          "fact": "prerequisite.requiredVersion"
+        },
+        {
+          "key": "installedVersion",
+          "fact": "target.installed.versionOrNotInstalled"
+        },
+        {
+          "key": "requiredComponents",
+          "fact": "prerequisite.components"
+        },
+        {
+          "key": "firstPartyBy",
+          "text": "solution name starts with the first-party prefix '{prerequisite.firstPartyPrefix}_'"
+        }
+      ],
+      "fix": {
+        "summary": "Install or update the Dynamics 365 app in the target to the version Dev has, before this solution.",
+        "category": "Prerequisite",
+        "where": "Target",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "install-app",
+            "label": "Install or update the Dynamics 365 app in the target (Power Platform admin center) to the version Dev has",
             "where": "Target"
           }
         ],
@@ -336,6 +415,33 @@
                   "fact": "component.isCustom",
                   "op": "eq",
                   "value": false
+                }
+              ]
+            },
+            {
+              "all": [
+                {
+                  "fact": "component.type",
+                  "op": "eq",
+                  "value": "SavedQuery"
+                },
+                {
+                  "fact": "component.displayName",
+                  "op": "exists"
+                },
+                {
+                  "any": [
+                    {
+                      "fact": "component.displayName",
+                      "op": "endsWith",
+                      "value": " Being Followed"
+                    },
+                    {
+                      "fact": "component.displayName",
+                      "op": "endsWith",
+                      "value": " I Follow"
+                    }
+                  ]
                 }
               ]
             }
@@ -509,7 +615,7 @@
             },
             {
               "fact": "target.topManagedLayer",
-              "op": "ne",
+              "op": "neIgnoreCase",
               "valueFact": "package.uniqueName"
             }
           ]
@@ -595,7 +701,7 @@
             },
             {
               "fact": "target.baseLayer.publisher",
-              "op": "ne",
+              "op": "neIgnoreCase",
               "valueFact": "package.publisher.uniqueName"
             }
           ]
@@ -641,6 +747,116 @@
         "checklist": []
       },
       "docsUrl": null
+    },
+    {
+      "id": "B07",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Activity feed view exists unmanaged in the target (8004F016)",
+      "description": "A table with the activity feed on gets the views '<Entity>s Being Followed' and '<Entity>s I Follow'. When such a view exists in the target as unmanaged only, importing it as managed fails with error 8004F016.",
+      "detect": {
+        "scope": "component",
+        "requires": [
+          "target.managed"
+        ],
+        "when": {
+          "all": [
+            {
+              "fact": "package.managed",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.managed",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "fact": "component.type",
+              "op": "eq",
+              "value": "SavedQuery"
+            },
+            {
+              "fact": "component.displayName",
+              "op": "exists"
+            },
+            {
+              "any": [
+                {
+                  "fact": "component.displayName",
+                  "op": "endsWith",
+                  "value": " Being Followed"
+                },
+                {
+                  "fact": "component.displayName",
+                  "op": "endsWith",
+                  "value": " I Follow"
+                }
+              ]
+            }
+          ]
+        },
+        "unless": {
+          "any": [
+            {
+              "fact": "solution.packageTypeMismatch",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "parentTable.unmanagedOnlyInTarget",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        }
+      },
+      "message": "View '{component.name}' is an activity feed view and exists in {target.name} as unmanaged only. Importing it as managed fails with error 8004F016.",
+      "evidence": [
+        {
+          "key": "targetIsManaged",
+          "text": "false"
+        },
+        {
+          "key": "viewName",
+          "fact": "component.displayName"
+        },
+        {
+          "key": "targetLayers",
+          "fact": "target.layers"
+        }
+      ],
+      "fix": {
+        "summary": "In Dev, deactivate the table's activity feed (post configuration), publish and export again; or delete the unmanaged view in the target.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "deactivate-feed",
+            "label": "In Dev, deactivate the table's activity feed (post configuration), publish, and export again",
+            "where": "Dev"
+          },
+          {
+            "id": "delete-view-in-target",
+            "label": "Delete the unmanaged activity feed view in the target, then import",
+            "where": "Target"
+          }
+        ],
+        "checklist": [
+          "Find the view in the target by the GUID in this finding.",
+          "Confirm it is the activity feed view and has only an unmanaged (Active) layer.",
+          "Delete the view.",
+          "Import the managed solution."
+        ]
+      },
+      "docsUrl": "https://support.microsoft.com/en-gb/topic/importing-managed-solutions-that-contain-wall-enabled-entities-fail-for-microsoft-dynamics-crm-online-62d151c7-47a4-1feb-e6fa-e28d6cda58e6"
     },
     {
       "id": "B09",
@@ -776,6 +992,61 @@
       "docsUrl": null
     },
     {
+      "id": "C02",
+      "enabled": true,
+      "stage": "Package",
+      "severity": "Blocker",
+      "title": "Code component prefix differs from the solution publisher's prefix",
+      "description": "A code component (PCF control) is named <prefix>_<namespace>.<control>. When its prefix is not the solution publisher's prefix, the import fails.",
+      "detect": {
+        "scope": "component",
+        "when": {
+          "all": [
+            {
+              "fact": "component.type",
+              "op": "eq",
+              "value": "CustomControl"
+            },
+            {
+              "fact": "component.prefix",
+              "op": "exists"
+            },
+            {
+              "fact": "component.prefix",
+              "op": "neIgnoreCase",
+              "valueFact": "package.publisher.prefix"
+            }
+          ]
+        }
+      },
+      "message": "Code component '{component.name}' uses prefix '{component.prefix}_' but the solution publisher's prefix is '{package.publisher.prefix}_'. Import fails: the control's publisher prefix does not match the solution's.",
+      "evidence": [
+        {
+          "key": "controlPrefix",
+          "fact": "component.prefix"
+        },
+        {
+          "key": "publisherPrefix",
+          "fact": "package.publisher.prefix"
+        }
+      ],
+      "fix": {
+        "summary": "Build the code component again with the solution publisher's prefix and replace it in the solution.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "rebuild-with-prefix",
+            "label": "Build the code component again with the solution publisher's prefix and replace it in the solution in Dev",
+            "where": "Dev"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": "https://learn.microsoft.com/en-us/power-apps/developer/component-framework/import-custom-controls"
+    },
+    {
       "id": "C03",
       "enabled": true,
       "stage": "Target",
@@ -865,6 +1136,10 @@
               "value": false
             },
             {
+              "fact": "target.installed.parentSolution",
+              "op": "notExists"
+            },
+            {
               "fact": "package.version",
               "op": "versionLte",
               "valueFact": "target.installed.version"
@@ -899,6 +1174,144 @@
         "checklist": []
       },
       "docsUrl": null
+    },
+    {
+      "id": "C05",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Solution patch with this version already exists in the target (8004F042)",
+      "description": "The solution is installed in the target as a patch with the same or a higher version. A patch cannot be updated; the import fails with error 8004F042.",
+      "detect": {
+        "scope": "solution",
+        "when": {
+          "all": [
+            {
+              "fact": "target.installed.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "solution.packageTypeMismatch",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "fact": "target.installed.parentSolution",
+              "op": "exists"
+            },
+            {
+              "fact": "package.version",
+              "op": "versionLte",
+              "valueFact": "target.installed.version"
+            }
+          ]
+        }
+      },
+      "message": "Patch version {package.version} is {solution.versionComparison} the installed patch version {target.installed.version} in {target.name}. Updating a patch is not supported; import fails with error 8004F042.",
+      "evidence": [
+        {
+          "key": "packageVersion",
+          "fact": "package.version"
+        },
+        {
+          "key": "installedVersion",
+          "fact": "target.installed.version"
+        },
+        {
+          "key": "parentSolution",
+          "fact": "target.installed.parentSolution"
+        }
+      ],
+      "fix": {
+        "summary": "Raise the patch version in Dev and export again.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "raise-patch-version",
+            "label": "Raise the patch's build or revision number in Dev (keep major and minor), then export again",
+            "where": "Dev"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": "https://learn.microsoft.com/en-us/troubleshoot/power-platform/dataverse/working-with-solutions/error-code-8004f042-occurs"
+    },
+    {
+      "id": "C06",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Patch version does not match its parent's major and minor version (80048539)",
+      "description": "The solution is a patch (installed in the target with a parent solution). A patch must keep the parent's major and minor version; otherwise the import fails with error 0x80048539.",
+      "detect": {
+        "scope": "solution",
+        "when": {
+          "all": [
+            {
+              "fact": "target.installed.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "solution.packageTypeMismatch",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "fact": "target.installed.parentSolution",
+              "op": "exists"
+            },
+            {
+              "fact": "target.parentSolution.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "solution.parentMajorMinorDiffers",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        }
+      },
+      "message": "Patch '{package.uniqueName}' has version {package.version} but its parent '{target.parentSolution.uniqueName}' is at version {target.parentSolution.version} in {target.name}. A patch must keep the parent's major and minor version; import fails with error 0x80048539.",
+      "evidence": [
+        {
+          "key": "patchVersion",
+          "fact": "package.version"
+        },
+        {
+          "key": "parentSolution",
+          "fact": "target.parentSolution.uniqueName"
+        },
+        {
+          "key": "parentVersion",
+          "fact": "target.parentSolution.version"
+        }
+      ],
+      "fix": {
+        "summary": "Give the patch the parent's major and minor version, or deploy the matching parent version first.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": "Is the parent in the target the version this patch was made for?",
+        "options": [
+          {
+            "id": "match-parent-version",
+            "label": "Clone a new patch from the parent version that is in the target",
+            "where": "Dev"
+          },
+          {
+            "id": "deploy-parent-first",
+            "label": "Deploy the parent solution at the patch's major and minor version first",
+            "where": "Target"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": "https://learn.microsoft.com/en-us/troubleshoot/power-platform/dataverse/working-with-solutions/error-code-80048539-when-importing-solution-patch"
     },
     {
       "id": "D01",
@@ -977,6 +1390,304 @@
         ]
       },
       "docsUrl": "https://learn.microsoft.com/troubleshoot/dynamics-365/sales/the-import-of-solution-failed-error-when-importing-solution"
+    },
+    {
+      "id": "D02",
+      "enabled": true,
+      "stage": "MetadataDiff",
+      "severity": "Blocker",
+      "title": "Date and time column behavior or format the target cannot take",
+      "description": "A date and time column's behavior can only change from User local to Date only or Time zone independent, and a Date only column cannot have the Date and time format. Behavior 1 in customizations.xml is User local; other codes are not mapped, so the rule stays silent for them.",
+      "detect": {
+        "scope": "component",
+        "when": {
+          "all": [
+            {
+              "fact": "component.type",
+              "op": "eq",
+              "value": "Attribute"
+            },
+            {
+              "fact": "component.isCustom",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "component.columnType",
+              "op": "eqIgnoreCase",
+              "value": "datetime"
+            },
+            {
+              "any": [
+                {
+                  "all": [
+                    {
+                      "fact": "target.dateTimeBehavior",
+                      "op": "in",
+                      "value": [
+                        "DateOnly",
+                        "TimeZoneIndependent"
+                      ]
+                    },
+                    {
+                      "fact": "component.dateTimeBehavior",
+                      "op": "eq",
+                      "value": "UserLocal"
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "fact": "target.dateTimeBehavior",
+                      "op": "eq",
+                      "value": "DateOnly"
+                    },
+                    {
+                      "fact": "component.format",
+                      "op": "eqIgnoreCase",
+                      "value": "datetime"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "message": "Column '{component.name}': its format is Date and time in the package but its behavior is Date only in {target.name}. A Date only column cannot have the Date and time format, so the import fails.",
+      "evidence": [
+        {
+          "key": "packageFormat",
+          "fact": "component.format"
+        },
+        {
+          "key": "packageBehavior",
+          "fact": "component.dateTimeBehavior"
+        },
+        {
+          "key": "targetBehavior",
+          "fact": "target.dateTimeBehavior"
+        },
+        {
+          "key": "targetFormat",
+          "fact": "target.dateTimeFormat"
+        }
+      ],
+      "fix": {
+        "summary": "Keep the behavior the column has in the target, or create a new column with the intended behavior and migrate the data.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": "Which behavior should the column have?",
+        "options": [
+          {
+            "id": "keep-target-behavior",
+            "label": "Set the column in Dev to the behavior and format it has in the target",
+            "where": "Dev"
+          },
+          {
+            "id": "new-column",
+            "label": "Create a new column with the intended behavior in Dev and migrate the data",
+            "where": "Dev"
+          }
+        ],
+        "checklist": []
+      },
+      "variants": [
+        {
+          "description": "User local in the package, Date only or Time zone independent in the target.",
+          "when": {
+            "all": [
+              {
+                "fact": "target.dateTimeBehavior",
+                "op": "in",
+                "value": [
+                  "DateOnly",
+                  "TimeZoneIndependent"
+                ]
+              },
+              {
+                "fact": "component.dateTimeBehavior",
+                "op": "eq",
+                "value": "UserLocal"
+              }
+            ]
+          },
+          "set": {
+            "message": "Column '{component.name}': its behavior is User local in the package but {target.dateTimeBehavior} in {target.name}. A {target.dateTimeBehavior} column cannot change its behavior, so the import fails."
+          }
+        }
+      ],
+      "docsUrl": "https://learn.microsoft.com/en-us/power-apps/developer/data-platform/behavior-format-date-time-attribute"
+    },
+    {
+      "id": "D03",
+      "enabled": true,
+      "stage": "MetadataDiff",
+      "severity": "Blocker",
+      "title": "Choice column switched between local and global choice (OptionSetId cannot be changed)",
+      "description": "A choice column cannot switch between a local and a global choice, or to another global choice, by import. In customizations.xml a global choice column has OptionSetName, a local one an inline optionset.",
+      "detect": {
+        "scope": "component",
+        "when": {
+          "all": [
+            {
+              "fact": "component.type",
+              "op": "eq",
+              "value": "Attribute"
+            },
+            {
+              "fact": "component.isCustom",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "any": [
+                {
+                  "all": [
+                    {
+                      "fact": "component.choiceKind",
+                      "op": "eq",
+                      "value": "global"
+                    },
+                    {
+                      "fact": "target.choiceIsGlobal",
+                      "op": "eq",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "fact": "component.choiceKind",
+                      "op": "eq",
+                      "value": "local"
+                    },
+                    {
+                      "fact": "target.choiceIsGlobal",
+                      "op": "eq",
+                      "value": true
+                    }
+                  ]
+                },
+                {
+                  "all": [
+                    {
+                      "fact": "component.choiceKind",
+                      "op": "eq",
+                      "value": "global"
+                    },
+                    {
+                      "fact": "target.choiceIsGlobal",
+                      "op": "eq",
+                      "value": true
+                    },
+                    {
+                      "fact": "target.choiceName",
+                      "op": "exists"
+                    },
+                    {
+                      "fact": "component.globalChoice",
+                      "op": "neIgnoreCase",
+                      "valueFact": "target.choiceName"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "message": "Choice column '{component.name}' uses global choice '{component.globalChoice}' in the package but '{target.choiceName}' in {target.name}. Import fails with \"OptionSetId cannot be changed\".",
+      "evidence": [
+        {
+          "key": "packageChoice",
+          "text": "{component.choiceKind}[ {component.globalChoice}]"
+        },
+        {
+          "key": "targetChoice",
+          "text": "{target.choiceKind}[ {target.choiceName}]"
+        }
+      ],
+      "fix": {
+        "summary": "Do not switch a column between a local and a global choice; create a new column and migrate the data.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": "Should the column use a local or a global choice, and does the target column hold data?",
+        "options": [
+          {
+            "id": "new-column",
+            "label": "Create a new column with a new schema name and the intended choice in Dev, and migrate the data",
+            "where": "Dev"
+          },
+          {
+            "id": "delete-in-target",
+            "label": "Delete the column in the target after a data backup, then import",
+            "where": "Target"
+          }
+        ],
+        "checklist": [
+          "Confirm how many rows have a value in the target column.",
+          "Back up those values.",
+          "Open Show dependencies on the column and remove its dependents.",
+          "Delete the column in the target, then import.",
+          "Restore the values."
+        ]
+      },
+      "variants": [
+        {
+          "description": "Global choice in the package, local choice in the target.",
+          "when": {
+            "all": [
+              {
+                "fact": "component.choiceKind",
+                "op": "eq",
+                "value": "global"
+              },
+              {
+                "fact": "target.choiceIsGlobal",
+                "op": "eq",
+                "value": false
+              }
+            ]
+          },
+          "set": {
+            "message": "Choice column '{component.name}' uses a global choice ('{component.globalChoice}') in the package but a local choice in {target.name}. Import fails with \"OptionSetId cannot be changed\"."
+          }
+        },
+        {
+          "description": "Local choice in the package, global choice in the target.",
+          "when": {
+            "all": [
+              {
+                "fact": "component.choiceKind",
+                "op": "eq",
+                "value": "local"
+              },
+              {
+                "fact": "target.choiceIsGlobal",
+                "op": "eq",
+                "value": true
+              }
+            ]
+          },
+          "set": {
+            "message": "Choice column '{component.name}' uses a local choice in the package but a global choice ('{target.choiceName}') in {target.name}. Import fails with \"OptionSetId cannot be changed\"."
+          }
+        }
+      ],
+      "docsUrl": null
     },
     {
       "id": "F13",

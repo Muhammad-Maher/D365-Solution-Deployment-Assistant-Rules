@@ -31,6 +31,11 @@ BOOL = {
     "dependency.requiredInPackage": ("the required component is in the package", "the required component is not in the package"),
     "parentTable.unmanagedOnlyInTarget": ("the component's table is itself unmanaged only in the target (reported once, for the table)",
                                           "the component's table is not unmanaged only in the target"),
+    "target.parentSolution.exists": ("the installed patch's parent solution is in the target",
+                                     "the installed patch's parent solution is not in the target"),
+    "solution.parentMajorMinorDiffers": ("the package's major or minor version differs from the parent's in the target",
+                                         "the package keeps the parent's major and minor version"),
+    "target.choiceIsGlobal": ("the column uses a global choice in the target", "the column uses a local choice in the target"),
 }
 
 # Other facts, as noun phrases.
@@ -55,6 +60,16 @@ NOUN = {
     "component.type": "the component type",
     "component.columnType": "the column type in the package",
     "prerequisite.requiredVersion": "the version the solution needs",
+    "prerequisite.firstPartyPrefix": "the first-party prefix of the required solution's name",
+    "target.installed.parentSolution": "the parent solution of the installed solution (it is a patch)",
+    "component.prefix": "the component's prefix",
+    "component.displayName": "the component's display name",
+    "component.format": "the column format in the package",
+    "component.dateTimeBehavior": "the date and time behavior in the package",
+    "component.choiceKind": "the kind of choice in the package (global, local or none)",
+    "component.globalChoice": "the global choice in the package",
+    "target.dateTimeBehavior": "the date and time behavior in the target",
+    "target.choiceName": "the choice used in the target",
 }
 
 OP = {

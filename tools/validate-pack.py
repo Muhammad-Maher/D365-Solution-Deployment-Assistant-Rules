@@ -32,12 +32,16 @@ FACTS = {
         "target.publisher.exists", "target.publisher.prefix", "target.publisher.optionValuePrefix",
         "target.holdingSolution.exists", "target.holdingSolution.uniqueName", "target.holdingSolution.version",
         "solution.versionComparison", "solution.componentsWithOtherPackageType",
+        "target.installed.parentSolution", "target.parentSolution.exists", "target.parentSolution.uniqueName", "target.parentSolution.version",
+        "solution.parentMajorMinorDiffers",
     },
     "component": TARGET_ITEM | {
         "component.type", "component.typeName", "component.name", "component.schemaName", "component.parent", "component.id",
         "component.isCustom", "component.prefix", "component.hasPublisherPrefix", "component.columnType", "component.expectedTargetColumnType",
         "target.columnType", "target.layers", "target.hasActiveLayer", "target.topManagedLayer",
         "target.baseLayer.solution", "target.baseLayer.publisher", "parentTable.unmanagedOnlyInTarget",
+        "component.displayName", "component.format", "component.dateTimeBehavior", "component.globalChoice", "component.choiceKind",
+        "target.dateTimeBehavior", "target.dateTimeFormat", "target.choiceName", "target.choiceIsGlobal", "target.choiceKind",
     },
     "missingDependency": TARGET_ITEM | {
         "dependency.fromActiveLayer", "dependency.requiredInPackage", "dependency.requiredSolution", "dependency.requiredSolutionVersion",
@@ -45,20 +49,64 @@ FACTS = {
     },
     "prerequisiteSolution": {
         "prerequisite.solution", "prerequisite.requiredVersion", "prerequisite.componentCount", "prerequisite.components",
-        "target.installed.exists", "target.installed.version", "target.installed.state", "target.installed.versionOrNotInstalled",
+        "prerequisite.firstPartyPrefix", "target.installed.exists", "target.installed.version", "target.installed.state", "target.installed.versionOrNotInstalled",
     },
     "foreignPrefixGroup": {"group.prefix", "group.count", "group.components"},
     "runningOperation": {"operation.name", "operation.solution", "operation.startedUtc"},
 }
 PLACEHOLDER = re.compile(r"\{([a-zA-Z.]+)\}")
 
+# Evidence keys per rule: a contract with the findings file, the plugin and the AI skill (review finding F3).
+# A change here needs the skill's references/findings-schema.md changed in the same pull request.
+KNOWN_EVIDENCE = {
+    "A01": ["requiredBy", "sourceLayer", "targetState"],
+    "A02": ["requiredSolution", "requiredVersion", "installedVersion", "requiredComponents"],
+    "A07": ["requiredSolution", "requiredVersion", "installedVersion", "requiredComponents", "firstPartyBy"],
+    "B07": ["targetIsManaged", "viewName", "targetLayers"],
+    "C02": ["controlPrefix", "publisherPrefix"],
+    "C05": ["packageVersion", "installedVersion", "parentSolution"],
+    "C06": ["patchVersion", "parentSolution", "parentVersion"],
+    "D02": ["packageFormat", "packageBehavior", "targetBehavior", "targetFormat"],
+    "D03": ["packageChoice", "targetChoice"],
+    "B01": ["targetIsManaged", "targetLayers", "packageType"],
+    "B03": ["targetLayers"],
+    "B04": ["topSolution", "targetLayers"],
+    "B05": ["owningSolution", "owningPublisher", "packagePublisher", "targetLayers"],
+    "B09": ["installedAs", "packageType", "componentsAffected"],
+    "C01": ["publisherPrefix", "foreignPrefix", "count", "components"],
+    "C03": ["packagePrefix", "targetPrefix", "packageOptionValuePrefix", "targetOptionValuePrefix"],
+    "C04": ["packageVersion", "installedVersion"],
+    "D01": ["packageType", "expectedTargetType", "targetType"],
+    "F13": ["solution", "operation", "startedUtc"],
+    "G01": ["holdingSolution", "holdingVersion"],
+}
+
 
 class Checker:
     def __init__(self):
         self.problems = []
+        self.warnings = []
 
     def add(self, where, text):
         self.problems.append(where + ": " + text)
+
+    def warn(self, where, text):
+        self.warnings.append(where + ": " + text)
+
+    @staticmethod
+    def facts_under_not(c, inside=False):
+        """Facts read inside a 'not' (review finding F1)."""
+        if not isinstance(c, dict):
+            return []
+        if "not" in c:
+            return Checker.facts_under_not(c["not"], True)
+        found = []
+        for key in ("all", "any"):
+            for item in c.get(key, []) if isinstance(c.get(key), list) else []:
+                found += Checker.facts_under_not(item, inside)
+        if inside and "fact" in c:
+            found.append(c["fact"])
+        return found
 
     def fact(self, where, name, scope):
         if name not in COMMON and name not in FACTS[scope]:
@@ -175,6 +223,12 @@ class Checker:
             self.condition(where + ".detect.unless", detect["unless"], scope)
         for name in detect.get("requires", []):
             self.fact(where + ".detect.requires", name, scope)
+        # F1: the tool evaluates with three-valued logic, so 'not' over an unknown fact stays unknown and the rule
+        # does not fire. Listing the fact in 'requires' still says it plainly. Common facts are always read.
+        for part in ("when", "unless"):
+            for name in self.facts_under_not(detect.get(part)):
+                if name not in detect.get("requires", []) and name not in COMMON:
+                    self.warn(where + ".detect." + part, "fact '%s' is used inside 'not' but is not in detect.requires" % name)
         self.template(where + ".message", r.get("message", ""), scope)
         keys = set()
         for j, e in enumerate(r.get("evidence", [])):
@@ -188,6 +242,9 @@ class Checker:
                 self.fact(w, e["fact"], scope)
             if "text" in e:
                 self.template(w, e["text"], scope)
+        if rid in KNOWN_EVIDENCE and [e.get("key") for e in r.get("evidence", [])] != KNOWN_EVIDENCE[rid]:
+            self.warn(where + ".evidence", "keys %s differ from the known keys %s; update the AI skill's findings-schema.md in the same change"
+                      % ([e.get("key") for e in r.get("evidence", [])], KNOWN_EVIDENCE[rid]))
         self.fix(where + ".fix", r.get("fix", {}), scope, False)
         for j, v in enumerate(r.get("variants", [])):
             w = "%s.variants[%d]" % (where, j)
@@ -243,6 +300,8 @@ def main():
         return 1
     checker = Checker()
     checker.pack(data)
+    for w in checker.warnings:
+        print("WARNING: " + w)
     if checker.problems:
         print("NOT VALID: %d problem(s)" % len(checker.problems))
         for p in checker.problems:

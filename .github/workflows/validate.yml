@@ -1,0 +1,25 @@
+name: Validate rule pack
+
+on:
+  push:
+    paths: ["sda-rules.json", "RULES.md", "tools/**"]
+  pull_request:
+    paths: ["sda-rules.json", "RULES.md", "tools/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate sda-rules.json
+        run: python tools/validate-pack.py sda-rules.json
+      - name: Check that RULES.md matches the pack
+        run: |
+          python tools/render-pack.py sda-rules.json RULES.md
+          git diff --exit-code RULES.md || (echo "RULES.md is out of date. Run: python tools/render-pack.py sda-rules.json RULES.md" && exit 1)

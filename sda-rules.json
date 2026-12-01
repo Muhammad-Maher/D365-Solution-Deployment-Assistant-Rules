@@ -1,0 +1,1073 @@
+{
+  "$schema": "./sda-rules.schema.json",
+  "schemaVersion": "1.0",
+  "pack": {
+    "name": "SDA rules",
+    "version": "2026.12.1",
+    "publishedUtc": "2026-12-01T00:00:00Z",
+    "minEngineVersion": "0.2.0",
+    "description": "Issues that make a Dataverse solution import fail or misbehave, how to detect each one, and how to fix it."
+  },
+  "reader": {
+    "description": "Lists the reader and the rules use. Correct them here when a real environment shows another value.",
+    "notFoundErrorCodes": [
+      "0x80040217",
+      "0x80094005",
+      "0x8004F899",
+      "0x8005E00C",
+      "0x8004024A",
+      "0x80041102",
+      "0x80090413"
+    ],
+    "columnTypeMap": {
+      "nvarchar": [
+        "String"
+      ],
+      "ntext": [
+        "Memo"
+      ],
+      "bit": [
+        "Boolean"
+      ],
+      "picklist": [
+        "Picklist"
+      ],
+      "state": [
+        "State"
+      ],
+      "status": [
+        "Status"
+      ],
+      "int": [
+        "Integer"
+      ],
+      "bigint": [
+        "BigInt"
+      ],
+      "float": [
+        "Double"
+      ],
+      "decimal": [
+        "Decimal"
+      ],
+      "money": [
+        "Money"
+      ],
+      "datetime": [
+        "DateTime"
+      ],
+      "lookup": [
+        "Lookup"
+      ],
+      "customer": [
+        "Customer"
+      ],
+      "owner": [
+        "Owner"
+      ],
+      "partylist": [
+        "PartyList"
+      ],
+      "primarykey": [
+        "Uniqueidentifier"
+      ],
+      "uniqueidentifier": [
+        "Uniqueidentifier"
+      ],
+      "multiselectpicklist": [
+        "Virtual",
+        "MultiSelectPicklist"
+      ],
+      "image": [
+        "Virtual",
+        "Image"
+      ],
+      "file": [
+        "Virtual",
+        "File"
+      ]
+    },
+    "layerComponentNames": {
+      "1": "Entity",
+      "2": "Attribute",
+      "9": "OptionSet",
+      "10": "EntityRelationship",
+      "26": "SavedQuery",
+      "29": "Workflow",
+      "60": "SystemForm",
+      "61": "WebResource"
+    },
+    "ignoredPrefixes": [
+      "msdyn",
+      "msft",
+      "mspp",
+      "msfp",
+      "mscrm",
+      "msdynce",
+      "msdyncrm",
+      "adx",
+      "bot",
+      "mspcat",
+      "msdynmkt"
+    ],
+    "hiddenSolutions": [
+      "Default",
+      "Active",
+      "Basic"
+    ],
+    "holdingSolutionSuffix": "_Upgrade",
+    "runningOperationWindowHours": 24
+  },
+  "rules": [
+    {
+      "id": "A01",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Required component exists only in the source's unmanaged layer",
+      "description": "A component the solution needs exists only in Dev's unmanaged layer. It is not in the solution and not in the target, so the import reports a missing dependency.",
+      "detect": {
+        "scope": "missingDependency",
+        "when": {
+          "all": [
+            {
+              "fact": "dependency.fromActiveLayer",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "dependency.requiredInPackage",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "any": [
+                {
+                  "fact": "target.exists",
+                  "op": "eq",
+                  "value": false
+                },
+                {
+                  "fact": "target.known",
+                  "op": "eq",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "message": "{required.typeName} '{required.name}' is required[ by {dependent.typeName} '{dependent.name}'] but is not in the package and does not exist in {target.name}.",
+      "evidence": [
+        {
+          "key": "requiredBy",
+          "text": "{dependent.typeName} {dependent.name}"
+        },
+        {
+          "key": "sourceLayer",
+          "text": "Active (unmanaged)"
+        },
+        {
+          "key": "targetState",
+          "fact": "target.state"
+        }
+      ],
+      "fix": {
+        "summary": "Add the required component to the solution, or deploy the solution that owns it first.",
+        "category": "FixWithChoice",
+        "where": "Dev",
+        "decisionNeeded": "Which solution should own this component: this one, or another solution that is deployed first?",
+        "options": [
+          {
+            "id": "add-to-solution",
+            "label": "Add the component to this solution in Dev (without sub-components)",
+            "where": "Dev",
+            "action": "add-solution-component"
+          },
+          {
+            "id": "ships-in-another-solution",
+            "label": "It ships in another solution: deploy that solution to the target first",
+            "where": "Target"
+          }
+        ],
+        "checklist": []
+      },
+      "variants": [
+        {
+          "description": "The target could not be read for this component, so it is not known to be missing. A person verifies it first.",
+          "when": {
+            "fact": "target.known",
+            "op": "eq",
+            "value": false
+          },
+          "set": {
+            "message": "{required.typeName} '{required.name}' is required[ by {dependent.typeName} '{dependent.name}'] but is not in the package and could not be checked in {target.name}.",
+            "fix": {
+              "category": "TargetFix",
+              "where": "Target",
+              "decisionNeeded": null,
+              "options": [
+                {
+                  "id": "verify-in-target",
+                  "label": "Verify that the component exists in the target",
+                  "where": "Target"
+                }
+              ],
+              "checklist": [
+                "Open the target and look for the component named in this finding.",
+                "If it exists, nothing is needed. If it does not, add it to the solution in Dev or deploy the solution that owns it first."
+              ]
+            }
+          }
+        }
+      ],
+      "docsUrl": "https://learn.microsoft.com/en-us/troubleshoot/power-platform/power-apps/solutions/missing-dependency-on-solution-import"
+    },
+    {
+      "id": "A02",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Prerequisite managed solution is missing or older in the target",
+      "description": "The solution depends on another managed solution that is missing in the target, or installed there in an older version.",
+      "detect": {
+        "scope": "prerequisiteSolution",
+        "when": {
+          "any": [
+            {
+              "fact": "target.installed.exists",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "fact": "target.installed.version",
+              "op": "versionLt",
+              "valueFact": "prerequisite.requiredVersion"
+            }
+          ]
+        }
+      },
+      "message": "Solution '{prerequisite.solution}'[ version {prerequisite.requiredVersion} or higher] is required by {prerequisite.componentCount} component(s) but is {target.installed.state} in {target.name}.",
+      "evidence": [
+        {
+          "key": "requiredSolution",
+          "fact": "prerequisite.solution"
+        },
+        {
+          "key": "requiredVersion",
+          "fact": "prerequisite.requiredVersion"
+        },
+        {
+          "key": "installedVersion",
+          "fact": "target.installed.versionOrNotInstalled"
+        },
+        {
+          "key": "requiredComponents",
+          "fact": "prerequisite.components"
+        }
+      ],
+      "fix": {
+        "summary": "Install or upgrade the prerequisite solution in the target before this one.",
+        "category": "Prerequisite",
+        "where": "Target",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "install-prerequisite",
+            "label": "Install or upgrade the prerequisite solution in the target before this one",
+            "where": "Target"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": "https://learn.microsoft.com/en-us/troubleshoot/power-platform/power-apps/solutions/missing-dependency-on-solution-import"
+    },
+    {
+      "id": "B01",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Managed component would overwrite an unmanaged base instance (8004F016)",
+      "description": "A managed import cannot take over a component that exists in the target as unmanaged only. The import fails with error 8004F016.",
+      "detect": {
+        "scope": "component",
+        "requires": [
+          "target.managed"
+        ],
+        "when": {
+          "all": [
+            {
+              "fact": "package.managed",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.managed",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        "unless": {
+          "any": [
+            {
+              "fact": "solution.packageTypeMismatch",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "parentTable.unmanagedOnlyInTarget",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "all": [
+                {
+                  "fact": "component.type",
+                  "op": "eq",
+                  "value": "Attribute"
+                },
+                {
+                  "fact": "component.isCustom",
+                  "op": "eq",
+                  "value": false
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "message": "{component.typeName} '{component.name}' exists in {target.name} as unmanaged only. Importing it as managed fails with error 8004F016.",
+      "evidence": [
+        {
+          "key": "targetIsManaged",
+          "text": "false"
+        },
+        {
+          "key": "targetLayers",
+          "fact": "target.layers"
+        },
+        {
+          "key": "packageType",
+          "text": "managed"
+        }
+      ],
+      "fix": {
+        "summary": "In the target, back up the data and delete the unmanaged component, or keep this component unmanaged. Do not mix import types per environment.",
+        "category": "TargetFix",
+        "where": "Target",
+        "decisionNeeded": "Does the component hold data in the target that must be kept?",
+        "options": [
+          {
+            "id": "delete-in-target",
+            "label": "Back up the data, delete the unmanaged component in the target, then import as managed",
+            "where": "Target"
+          },
+          {
+            "id": "keep-unmanaged",
+            "label": "Keep this solution unmanaged in that environment (never for STG or PRD)",
+            "where": "Target"
+          }
+        ],
+        "checklist": [
+          "Confirm in Solution layers that the component has only an unmanaged (Active) layer.",
+          "Back up its data: export the key and the column values, or take an environment backup.",
+          "Open Show dependencies on the component and remove the unmanaged dependents first.",
+          "Delete the component.",
+          "Import the managed solution.",
+          "Restore the data, then verify that the component now has a managed layer."
+        ]
+      },
+      "variants": [
+        {
+          "description": "Only tables and columns hold row data. Views, forms and web resources can be deleted without that question.",
+          "when": {
+            "fact": "component.type",
+            "op": "notIn",
+            "value": [
+              "Entity",
+              "Attribute"
+            ]
+          },
+          "set": {
+            "fix": {
+              "decisionNeeded": null
+            }
+          }
+        }
+      ],
+      "docsUrl": "https://learn.microsoft.com/en-US/troubleshoot/dynamics-365/sales/the-import-of-solution-failed-error-code-8004f016"
+    },
+    {
+      "id": "B03",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "High",
+      "title": "Unmanaged (Active) layer sits above the managed layer in the target",
+      "description": "The target has an unmanaged change on top of the managed component. The import succeeds, but this release's change to that component does not show.",
+      "detect": {
+        "scope": "component",
+        "requires": [
+          "target.layers"
+        ],
+        "when": {
+          "all": [
+            {
+              "fact": "package.managed",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.managed",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.hasActiveLayer",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        }
+      },
+      "message": "{component.typeName} '{component.name}' has an unmanaged (Active) layer in {target.name}. The import will succeed but the managed change will not show.",
+      "evidence": [
+        {
+          "key": "targetLayers",
+          "fact": "target.layers"
+        }
+      ],
+      "fix": {
+        "summary": "Use 'Remove active customizations' on the component in the target, then block unmanaged customizations there.",
+        "category": "TargetFix",
+        "where": "Target",
+        "decisionNeeded": "Is the unmanaged change in the target a wanted hotfix that must be kept?",
+        "options": [
+          {
+            "id": "remove-active",
+            "label": "Remove active customizations on the component in the target",
+            "where": "Target"
+          },
+          {
+            "id": "bring-to-dev-first",
+            "label": "Bring the change into Dev first, then remove the active customizations",
+            "where": "Target"
+          },
+          {
+            "id": "leave",
+            "label": "Leave it: this release's change to the component will not show",
+            "where": "Target"
+          }
+        ],
+        "checklist": [
+          "Open the component's Solution layers in the target and review what the Active layer changes.",
+          "If the change is wanted, make the same change in Dev first so the next release carries it.",
+          "Use Remove active customizations on the component.",
+          "Verify that the top layer is now the managed solution."
+        ]
+      },
+      "docsUrl": "https://learn.microsoft.com/en-us/troubleshoot/power-platform/dataverse/working-with-solutions/changes-not-effective-solution-import"
+    },
+    {
+      "id": "B04",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "High",
+      "title": "Another managed solution's layer sits on top of this solution's component",
+      "description": "Another managed solution has a layer above this solution's layer on the same component, so this solution's changes may be hidden.",
+      "detect": {
+        "scope": "component",
+        "requires": [
+          "target.layers"
+        ],
+        "when": {
+          "all": [
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.managed",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.layers",
+              "op": "contains",
+              "valueFact": "package.uniqueName"
+            },
+            {
+              "fact": "target.topManagedLayer",
+              "op": "ne",
+              "valueFact": "package.uniqueName"
+            }
+          ]
+        }
+      },
+      "message": "{component.typeName} '{component.name}' has managed solution '{target.topManagedLayer}' on top of '{package.uniqueName}' in {target.name}. Changes from this package may be hidden.",
+      "evidence": [
+        {
+          "key": "topSolution",
+          "fact": "target.topManagedLayer"
+        },
+        {
+          "key": "targetLayers",
+          "fact": "target.layers"
+        }
+      ],
+      "fix": {
+        "summary": "Keep one owning solution per component; other solutions should reference it, not include it.",
+        "category": "FixWithChoice",
+        "where": "Dev",
+        "decisionNeeded": "Which solution should own this component?",
+        "options": [
+          {
+            "id": "remove-from-solution",
+            "label": "Remove the component from this solution in Dev; the other solution keeps owning it",
+            "where": "Dev",
+            "action": "remove-solution-component"
+          },
+          {
+            "id": "accept",
+            "label": "Accept: the other solution's layer stays on top and may hide this solution's changes",
+            "where": "None"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": null
+    },
+    {
+      "id": "B05",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Component is owned by a managed solution from a different publisher",
+      "description": "A component with this solution's prefix is already owned in the target by a managed solution from another publisher.",
+      "detect": {
+        "scope": "component",
+        "requires": [
+          "target.layers"
+        ],
+        "when": {
+          "all": [
+            {
+              "fact": "package.managed",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.managed",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "component.hasPublisherPrefix",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "not": {
+                "fact": "target.layers",
+                "op": "contains",
+                "valueFact": "package.uniqueName"
+              }
+            },
+            {
+              "fact": "target.baseLayer.publisher",
+              "op": "exists"
+            },
+            {
+              "fact": "target.baseLayer.publisher",
+              "op": "ne",
+              "valueFact": "package.publisher.uniqueName"
+            }
+          ]
+        }
+      },
+      "message": "{component.typeName} '{component.name}' is already owned in {target.name} by managed solution '{target.baseLayer.solution}' from publisher '{target.baseLayer.publisher}'.",
+      "evidence": [
+        {
+          "key": "owningSolution",
+          "fact": "target.baseLayer.solution"
+        },
+        {
+          "key": "owningPublisher",
+          "fact": "target.baseLayer.publisher"
+        },
+        {
+          "key": "packagePublisher",
+          "fact": "package.publisher.uniqueName"
+        },
+        {
+          "key": "targetLayers",
+          "fact": "target.layers"
+        }
+      ],
+      "fix": {
+        "summary": "Ship the component from its owning solution only and remove it from this one.",
+        "category": "FixWithChoice",
+        "where": "Dev",
+        "decisionNeeded": "Is the component shared on purpose, or did this solution create its own component with the same name?",
+        "options": [
+          {
+            "id": "remove-from-solution",
+            "label": "Shared on purpose: remove the component from this solution in Dev",
+            "where": "Dev",
+            "action": "remove-solution-component"
+          },
+          {
+            "id": "rename",
+            "label": "Name clash: give this solution's component a new schema name in Dev",
+            "where": "Dev"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": null
+    },
+    {
+      "id": "B09",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Solution is installed with a different package type (managed vs unmanaged) in the target",
+      "description": "The solution is installed in the target with the other package type (managed against unmanaged).",
+      "detect": {
+        "scope": "solution",
+        "when": {
+          "all": [
+            {
+              "fact": "target.installed.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.installed.managed",
+              "op": "ne",
+              "valueFact": "package.managed"
+            }
+          ]
+        }
+      },
+      "message": "'{package.uniqueName}' is installed as {target.installed.packageType} in {target.name} but the package is {package.packageType}.",
+      "evidence": [
+        {
+          "key": "installedAs",
+          "fact": "target.installed.packageType"
+        },
+        {
+          "key": "packageType",
+          "fact": "package.packageType"
+        },
+        {
+          "key": "componentsAffected",
+          "fact": "solution.componentsWithOtherPackageType"
+        }
+      ],
+      "fix": {
+        "summary": "Decide one package type per environment. To move to managed, remove the unmanaged solution's components from the target first (back up data).",
+        "category": "TargetFix",
+        "where": "Target",
+        "decisionNeeded": "How much data do the affected tables hold, and can the environment be rebuilt instead?",
+        "options": [
+          {
+            "id": "convert-to-managed",
+            "label": "Convert the target: remove the unmanaged solution's components (with a data backup), then import managed",
+            "where": "Target"
+          },
+          {
+            "id": "keep-package-type",
+            "label": "Keep importing with the package type that is installed there (not for STG or PRD)",
+            "where": "Target"
+          }
+        ],
+        "checklist": [
+          "Plan this as its own change, not as a step inside a release.",
+          "Take an environment backup and export the data of the affected tables.",
+          "List the components the solution installed in the target and their dependents.",
+          "Remove the solution's components from the target, dependents first.",
+          "Import the solution with the intended package type.",
+          "Restore the data and verify the layers."
+        ]
+      },
+      "variants": [
+        {
+          "description": "Unmanaged over managed imports, but leaves Active layers. It does not fail.",
+          "when": {
+            "fact": "package.managed",
+            "op": "eq",
+            "value": false
+          },
+          "set": {
+            "severity": "High"
+          }
+        }
+      ],
+      "docsUrl": "https://learn.microsoft.com/en-US/troubleshoot/dynamics-365/sales/the-import-of-solution-failed-error-code-8004f016"
+    },
+    {
+      "id": "C01",
+      "enabled": true,
+      "stage": "Package",
+      "severity": "High",
+      "title": "Components use a prefix that differs from the solution publisher's prefix",
+      "description": "Custom components in the solution use a prefix that is not the solution publisher's prefix. One finding per foreign prefix.",
+      "detect": {
+        "scope": "foreignPrefixGroup",
+        "when": {
+          "always": true
+        }
+      },
+      "message": "{group.count} component(s) use prefix '{group.prefix}_' but the solution publisher's prefix is '{package.publisher.prefix}_'. They were probably created under another publisher.",
+      "evidence": [
+        {
+          "key": "publisherPrefix",
+          "fact": "package.publisher.prefix"
+        },
+        {
+          "key": "foreignPrefix",
+          "fact": "group.prefix"
+        },
+        {
+          "key": "count",
+          "fact": "group.count"
+        },
+        {
+          "key": "components",
+          "fact": "group.components"
+        }
+      ],
+      "fix": {
+        "summary": "Create components under the solution's publisher. Recreate components made in the Default publisher.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": "Are these components already deployed to other environments?",
+        "options": [
+          {
+            "id": "recreate",
+            "label": "Recreate the components under the solution's publisher in Dev and migrate their data",
+            "where": "Dev"
+          },
+          {
+            "id": "accept",
+            "label": "Accept and record it (usual when they are already in PRD with data)",
+            "where": "None"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": null
+    },
+    {
+      "id": "C03",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Publisher exists in the target with a different prefix or option value prefix",
+      "description": "A publisher with the same unique name exists in the target with another prefix or another choice value prefix.",
+      "detect": {
+        "scope": "solution",
+        "when": {
+          "all": [
+            {
+              "fact": "target.publisher.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "any": [
+                {
+                  "fact": "package.publisher.prefix",
+                  "op": "neIgnoreCase",
+                  "valueFact": "target.publisher.prefix"
+                },
+                {
+                  "fact": "package.publisher.optionValuePrefix",
+                  "op": "ne",
+                  "valueFact": "target.publisher.optionValuePrefix"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "message": "Publisher '{package.publisher.uniqueName}' in {target.name} does not match the package's publisher.",
+      "evidence": [
+        {
+          "key": "packagePrefix",
+          "fact": "package.publisher.prefix"
+        },
+        {
+          "key": "targetPrefix",
+          "fact": "target.publisher.prefix"
+        },
+        {
+          "key": "packageOptionValuePrefix",
+          "fact": "package.publisher.optionValuePrefix"
+        },
+        {
+          "key": "targetOptionValuePrefix",
+          "fact": "target.publisher.optionValuePrefix"
+        }
+      ],
+      "fix": {
+        "summary": "Let the first import create the publisher. Never create it by hand in a target environment.",
+        "category": "Escalate",
+        "where": "None",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "escalate",
+            "label": "Send the evidence to the environment admin; there is no quick fix",
+            "where": "None"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": null
+    },
+    {
+      "id": "C04",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "Package version is not higher than the version installed in the target",
+      "description": "The solution version is the same as, or lower than, the version installed in the target.",
+      "detect": {
+        "scope": "solution",
+        "when": {
+          "all": [
+            {
+              "fact": "target.installed.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "solution.packageTypeMismatch",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "fact": "package.version",
+              "op": "versionLte",
+              "valueFact": "target.installed.version"
+            }
+          ]
+        }
+      },
+      "message": "Package version {package.version} is {solution.versionComparison} the installed version {target.installed.version} in {target.name}.",
+      "evidence": [
+        {
+          "key": "packageVersion",
+          "fact": "package.version"
+        },
+        {
+          "key": "installedVersion",
+          "fact": "target.installed.version"
+        }
+      ],
+      "fix": {
+        "summary": "Increment the solution version on every export.",
+        "category": "AutoFix",
+        "where": "Dev",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "bump-version",
+            "label": "Increase the solution version in Dev, then export again",
+            "where": "Dev",
+            "action": "set-solution-version"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": null
+    },
+    {
+      "id": "D01",
+      "enabled": true,
+      "stage": "MetadataDiff",
+      "severity": "Blocker",
+      "title": "Column exists in the target with a different data type (80041A06)",
+      "description": "A custom column exists in the target with another data type. A column's data type cannot be changed by import (error 80041A06).",
+      "detect": {
+        "scope": "component",
+        "requires": [
+          "target.columnType"
+        ],
+        "when": {
+          "all": [
+            {
+              "fact": "component.type",
+              "op": "eq",
+              "value": "Attribute"
+            },
+            {
+              "fact": "component.isCustom",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "target.exists",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "fact": "component.columnType",
+              "op": "columnTypeDiffers",
+              "valueFact": "target.columnType"
+            }
+          ]
+        }
+      },
+      "message": "Column '{component.name}' is '{component.columnType}' in the package but '{target.columnType}' in {target.name}. A column's data type cannot be changed by import.",
+      "evidence": [
+        {
+          "key": "packageType",
+          "fact": "component.columnType"
+        },
+        {
+          "key": "expectedTargetType",
+          "fact": "component.expectedTargetColumnType"
+        },
+        {
+          "key": "targetType",
+          "fact": "target.columnType"
+        }
+      ],
+      "fix": {
+        "summary": "Create a new column with a new schema name and migrate the data, or delete the column in the target.",
+        "category": "GuidedFix",
+        "where": "Dev",
+        "decisionNeeded": "Does the target column hold data that matters, and which data type is the intended one?",
+        "options": [
+          {
+            "id": "new-column",
+            "label": "Create a column with a new schema name in Dev and migrate the data",
+            "where": "Dev"
+          },
+          {
+            "id": "delete-in-target",
+            "label": "Delete the column in the target after confirming it is empty and unused",
+            "where": "Target"
+          }
+        ],
+        "checklist": [
+          "Confirm how many rows have a value in the target column.",
+          "If it holds data that matters, stop: the fix is a new column in Dev.",
+          "Otherwise open Show dependencies on the column and remove its dependents.",
+          "Delete the column in the target, then import."
+        ]
+      },
+      "docsUrl": "https://learn.microsoft.com/troubleshoot/dynamics-365/sales/the-import-of-solution-failed-error-when-importing-solution"
+    },
+    {
+      "id": "F13",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Medium",
+      "title": "Another solution operation is running in the target",
+      "description": "Another solution operation (import, upgrade, uninstall) is still running in the target.",
+      "detect": {
+        "scope": "runningOperation",
+        "when": {
+          "always": true
+        }
+      },
+      "message": "'{operation.name}' of solution '{operation.solution}' is still running in {target.name}.",
+      "evidence": [
+        {
+          "key": "solution",
+          "fact": "operation.solution"
+        },
+        {
+          "key": "operation",
+          "fact": "operation.name"
+        },
+        {
+          "key": "startedUtc",
+          "fact": "operation.startedUtc"
+        }
+      ],
+      "fix": {
+        "summary": "Wait for the running operation to finish; check Solution History before importing.",
+        "category": "Wait",
+        "where": "Target",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "wait",
+            "label": "Wait for the running operation to finish, then run the check again",
+            "where": "Target"
+          }
+        ],
+        "checklist": []
+      },
+      "docsUrl": "https://learn.microsoft.com/en-us/troubleshoot/power-platform/dataverse/working-with-solutions/concurrent-solution-operation-failures"
+    },
+    {
+      "id": "G01",
+      "enabled": true,
+      "stage": "Target",
+      "severity": "Blocker",
+      "title": "A holding solution from a failed upgrade is still in the target",
+      "description": "A holding solution from an upgrade that did not finish is still in the target. The next import is blocked until it is applied.",
+      "detect": {
+        "scope": "solution",
+        "when": {
+          "fact": "target.holdingSolution.exists",
+          "op": "eq",
+          "value": true
+        }
+      },
+      "message": "Holding solution '{target.holdingSolution.uniqueName}' exists in {target.name}. A previous upgrade did not finish, so the next import is blocked.",
+      "evidence": [
+        {
+          "key": "holdingSolution",
+          "fact": "target.holdingSolution.uniqueName"
+        },
+        {
+          "key": "holdingVersion",
+          "fact": "target.holdingSolution.version"
+        }
+      ],
+      "fix": {
+        "summary": "Fix the dependency that blocked the upgrade, then use Apply Upgrade. Do not delete the holding solution.",
+        "category": "TargetFix",
+        "where": "Target",
+        "decisionNeeded": null,
+        "options": [
+          {
+            "id": "apply-upgrade",
+            "label": "Fix what blocked the earlier upgrade, then use Apply Upgrade",
+            "where": "Target"
+          }
+        ],
+        "checklist": [
+          "Open Solution History in the target and read why the earlier upgrade failed.",
+          "Fix that cause (usually a dependency on a component the upgrade removes).",
+          "Use Apply Upgrade on the solution. Do not delete the holding solution.",
+          "Verify that the holding solution is gone."
+        ]
+      },
+      "docsUrl": null
+    }
+  ]
+}
